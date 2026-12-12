@@ -70,3 +70,16 @@ class CorrectionLog(db.Model):
     raw_ocr = db.Column(db.Text)
     approved_for_learning = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+
+class LearningPattern(db.Model):
+    """A reusable label/layout pattern derived from one approved correction."""
+    __table_args__ = (db.UniqueConstraint("source_correction_id", "field_name", name="uq_learning_source_field"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    source_correction_id = db.Column(db.Integer, db.ForeignKey("correction_log.id"), nullable=False, index=True)
+    field_name = db.Column(db.String(40), nullable=False, index=True)
+    label_phrase = db.Column(db.String(180), nullable=False, index=True)
+    relation = db.Column(db.String(30), nullable=False, default="same_line")
+    approved = db.Column(db.Boolean, default=True, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
