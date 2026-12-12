@@ -1,7 +1,7 @@
 import hashlib
 import json
 from .qr_service import decode_qr
-from .ocr_service import extract_ocr
+from .ocr_service import extract_ocr\nfrom .learning_service import sync_approved_patterns
 
 
 def norm(value):
@@ -60,7 +60,7 @@ def extract_certificate(file_path):
     confidence += min(15, sum(bool(extracted[k] and extracted[k] != "Unknown") for k in ["recipient_name", "institution_name", "course_name", "issuer"]) * 3.75)
     confidence = round(min(100, confidence), 1)
     return {"fields": extracted, "confidence": confidence, "qr": qr, "ocr": ocr,
-            "adaptive": ocr.get("adaptive", {"enabled": False}), "approved_examples_used": len(examples)}
+            "adaptive": ocr.get("adaptive", {"enabled": False}), "approved_examples_used": len(examples), "learned_patterns_used": len(patterns)}
 
 
 def certificate_hash(fields):
