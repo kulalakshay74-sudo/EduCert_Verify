@@ -1,7 +1,8 @@
 import hashlib
 import json
 from .qr_service import decode_qr
-from .ocr_service import extract_ocr\nfrom .learning_service import sync_approved_patterns
+from .ocr_service import extract_ocr
+from .learning_service import sync_approved_patterns
 
 
 def norm(value):
@@ -33,7 +34,13 @@ def _approved_learning_examples(limit=250):
 def extract_certificate(file_path):
     qr = decode_qr(file_path)
     examples = _approved_learning_examples()
-    ocr = extract_ocr(file_path, learning_examples=examples)
+    patterns = []
+    try:
+        patterns = sync_approved_patterns()
+    except Exception:
+        from ..extensions import db
+        db.session.rollback()
+    ocr = extract_ocr(file_path, learning_examples=examples, learned_patterns=patterns)
     parsed = qr.get("parsed_data") or {}
     fields = ocr.get("fields", {})
 
