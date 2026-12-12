@@ -157,7 +157,7 @@ def _looks_like_institution(value):
     return 1 <= len(value.split()) <= 12 and any(m in low for m in markers)
 
 
-def extract_ocr(file_path, learning_examples=None):
+def extract_ocr(file_path, learning_examples=None, learned_patterns=None):
     """Extract certificate text with one Tesseract pass per page."""
     if pytesseract is None:
         return {"available": False, "text": "", "fields": {}, "error": "pytesseract is not installed."}
@@ -223,7 +223,7 @@ def extract_ocr(file_path, learning_examples=None):
         text = "\n".join(" ".join(words) for words in line_words.values())
         page_confidence = round(sum(word_scores) / len(word_scores), 1) if word_scores else 0.0
         fields = _extract_fields(text)
-        adaptive = extract_adaptive_fields(page_words, text, learning_examples)
+        adaptive = extract_adaptive_fields(page_words, text, learning_examples, learned_patterns)
         adaptive_fields = adaptive.get("fields", {})
         for key, value in adaptive_fields.items():
             legacy_score = 0.0
@@ -269,7 +269,7 @@ def extract_ocr(file_path, learning_examples=None):
         "confidence": overall_confidence,
         "field_confidence": combined_field_confidence,
         "words": all_words,
-        "adaptive": {"enabled": True, "layout_strategy": "label-and-spatial", "approved_examples_used": len(learning_examples or []), "field_details": {k: v for page in page_results for k, v in page.get("adaptive_field_details", {}).items()}},
+        "adaptive": {"enabled": True, "layout_strategy": "label-and-spatial", "approved_examples_used": len(learning_examples or []), "learned_patterns_used": len(learned_patterns or []), "field_details": {k: v for page in page_results for k, v in page.get("adaptive_field_details", {}).items()}},
         "words_detected": total_words,
         "pages_processed": len(page_results),
         "pipeline": [
