@@ -8,7 +8,7 @@ import json
 import re
 from collections import Counter
 
-from .extensions import db
+from ..extensions import db
 from .models import CorrectionLog, LearningPattern
 
 LEARNABLE_FIELDS = {
