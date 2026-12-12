@@ -91,7 +91,7 @@ def _learned_labels(examples, learned_patterns=None):
     return learned
 
 
-def extract_adaptive_fields(words, text="", examples=None):
+def extract_adaptive_fields(words, text="", examples=None, learned_patterns=None):
     """Return best field candidates and explainable confidence metadata."""
     lines = _group_lines(words)
     learned = _learned_labels(examples, learned_patterns)
