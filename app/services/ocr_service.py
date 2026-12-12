@@ -7,6 +7,7 @@ except Exception:
     pytesseract = None
 
 from .document_service import get_image_paths
+from .adaptive_extractor import extract_adaptive_fields
 
 FIELD_PATTERNS = {
     "certificate_id": [
@@ -156,7 +157,7 @@ def _looks_like_institution(value):
     return 1 <= len(value.split()) <= 12 and any(m in low for m in markers)
 
 
-def extract_ocr(file_path):
+def extract_ocr(file_path, learning_examples=None):
     """Extract certificate text with one Tesseract pass per page."""
     if pytesseract is None:
         return {"available": False, "text": "", "fields": {}, "error": "pytesseract is not installed."}
@@ -165,7 +166,7 @@ def extract_ocr(file_path):
     except Exception as exc:
         return {"available": False, "text": "", "fields": {}, "error": str(exc)}
 
-    page_results, all_text, combined_fields = [], [], {}
+    page_results, all_text, combined_fields, all_words = [], [], {}, []
     for page_number, image_path in enumerate(image_paths, start=1):
         image = cv2.imread(str(image_path))
         if image is None:
@@ -190,6 +191,7 @@ def extract_ocr(file_path):
             return {"available": False, "text": "", "fields": {}, "error": f"Tesseract unavailable: {exc}"}
 
         line_words = {}
+        page_words = []
         word_scores = []
         scored_words = []
         for index, (raw_word, raw_conf) in enumerate(zip(data.get("text", []), data.get("conf", []))):
@@ -206,6 +208,14 @@ def extract_ocr(file_path):
                 data.get("line_num", [index] * len(data.get("text", [])))[index],
             )
             line_words.setdefault(line_key, []).append(word)
+            page_words.append({
+                "text": word, "confidence": round(score, 1) if score >= 0 else 0,
+                "left": int(data.get("left", [0] * len(data.get("text", [])))[index]),
+                "top": int(data.get("top", [0] * len(data.get("text", [])))[index]),
+                "width": int(data.get("width", [0] * len(data.get("text", [])))[index]),
+                "height": int(data.get("height", [0] * len(data.get("text", [])))[index]),
+                "page": page_number,
+            })
             if score >= 0:
                 word_scores.append(score)
                 scored_words.append({"word": word, "confidence": round(score, 1)})
@@ -213,17 +223,33 @@ def extract_ocr(file_path):
         text = "\n".join(" ".join(words) for words in line_words.values())
         page_confidence = round(sum(word_scores) / len(word_scores), 1) if word_scores else 0.0
         fields = _extract_fields(text)
+        adaptive = extract_adaptive_fields(page_words, text, learning_examples)
+        adaptive_fields = adaptive.get("fields", {})
+        for key, value in adaptive_fields.items():
+            legacy_score = 0.0
+            if key in fields:
+                tokens = {x.lower() for x in re.findall(r"[A-Za-z0-9]+", str(fields[key]))}
+                hits = [float(w["confidence"]) for w in page_words if w["text"].lower().strip(",.:;()") in tokens]
+                legacy_score = sum(hits) / len(hits) if hits else 35.0
+            if key not in fields or adaptive.get("field_confidence", {}).get(key, 0) > legacy_score:
+                fields[key] = value
         field_confidence = {}
         for key, value in fields.items():
+            if key in adaptive.get("field_confidence", {}):
+                field_confidence[key] = adaptive["field_confidence"][key]
+                continue
             value_tokens = {token.lower() for token in re.findall(r"[A-Za-z0-9]+", str(value)) if len(token) > 1}
             matches = [item["confidence"] for item in scored_words if item["word"].lower().strip(".,:;()") in value_tokens]
             field_confidence[key] = round(sum(matches) / len(matches), 1) if matches else page_confidence
         all_text.append(text)
+        all_words.extend(page_words)
         combined_fields.update({k: v for k, v in fields.items() if v})
         page_results.append({
             "page": page_number, "fields": fields, "field_confidence": field_confidence,
             "confidence": page_confidence, "words_detected": len(word_scores),
             "word_count": len(text.split()),
+            "layout_strategy": adaptive.get("layout"),
+            "adaptive_field_details": adaptive.get("field_details", {}),
         })
 
     if not all_text:
@@ -242,6 +268,8 @@ def extract_ocr(file_path):
         "pages": page_results,
         "confidence": overall_confidence,
         "field_confidence": combined_field_confidence,
+        "words": all_words,
+        "adaptive": {"enabled": True, "layout_strategy": "label-and-spatial", "approved_examples_used": len(learning_examples or []), "field_details": {k: v for page in page_results for k, v in page.get("adaptive_field_details", {}).items()}},
         "words_detected": total_words,
         "pages_processed": len(page_results),
         "pipeline": [
