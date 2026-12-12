@@ -64,7 +64,7 @@ def _group_lines(words):
     return sorted(result, key=lambda x: (x["page"], x["cy"]))
 
 
-def _learned_labels(examples):
+def _learned_labels(examples, learned_patterns=None):
     """Learn short label phrases immediately preceding approved corrected values."""
     learned = defaultdict(set)
     for example in examples or []:
@@ -94,7 +94,7 @@ def _learned_labels(examples):
 def extract_adaptive_fields(words, text="", examples=None):
     """Return best field candidates and explainable confidence metadata."""
     lines = _group_lines(words)
-    learned = _learned_labels(examples)
+    learned = _learned_labels(examples, learned_patterns)
     labels = {field: tuple(dict.fromkeys(tuple(FIELD_LABELS[field]) + tuple(learned.get(field, ())))) for field in FIELD_KEYS}
     candidates = defaultdict(list)
 
@@ -171,4 +171,4 @@ def extract_adaptive_fields(words, text="", examples=None):
         confidence["student_name"] = confidence.get("recipient_name", 0)
         details["student_name"] = details.get("recipient_name", {})
     return {"fields": fields, "field_confidence": confidence, "field_details": details,
-            "layout": "learned-label" if learned else "label-and-spatial", "approved_examples_used": len(examples or [])}
+            "layout": "learned-label" if learned else "label-and-spatial", "approved_examples_used": len(examples or []), "learned_patterns_used": len(learned_patterns or [])}
