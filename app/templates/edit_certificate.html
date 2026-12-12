@@ -14,7 +14,7 @@
     {% endfor %}
     </div>
     <p style="margin-top:1rem;color:#64748b">Check every value against the original certificate before saving. Certificate ID is required; blank optional fields remain blank.</p>
-    <div style="display:flex;gap:.75rem;flex-wrap:wrap"><button class="primary" type="submit">Save corrections & learn</button><a class="outline-button" href="{{ url_for('web.review_dashboard' if target_type == 'review' else 'web.admin') }}">Cancel</a></div>
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap"><button class="primary" type="submit">Save corrections</button><a class="outline-button" href="{{ url_for('web.review_dashboard' if target_type == 'review' else 'web.admin') }}">Cancel</a></div>
   </form>
 </section>
 {% endblock %}
