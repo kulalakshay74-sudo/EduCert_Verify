@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Edit Certificate Details · EduCert Verify{% endblock %}
+{% block content %}
+<section class="dashboard-head">
+  <div><span class="eyebrow">ADMINISTRATOR CORRECTION</span><h1>Edit extracted details</h1>
+  <p>{{ filename or 'Certificate record' }} · Correct the values, then save. Approved corrections are stored locally as learning examples.</p></div>
+  <a class="outline-button" href="{{ url_for('web.review_dashboard' if target_type == 'review' else 'web.admin') }}">← Back</a>
+</section>
+<section class="table-card" style="max-width:900px;margin:1rem auto;padding:1.25rem">
+  <form method="post">
+    <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem">
+    {% for key,label in [('certificate_id','Certificate ID'),('student_name','Student Name'),('recipient_name','Recipient / Awarded To'),('institution_name','Institution Name'),('student_id','Student ID / Register Number'),('course_name','Course / Programme'),('issuer','Issuer / Issued By'),('issue_date','Issue Date'),('credential_url','Credential URL')] %}
+      <label style="display:block">{{ label }}<input name="{{key}}" value="{{values.get(key,'')}}" {% if key == 'certificate_id' %}required{% endif %} style="width:100%;margin-top:.35rem"></label>
+    {% endfor %}
+    </div>
+    <p style="margin-top:1rem;color:#64748b">Check every value against the original certificate before saving. Certificate ID is required; blank optional fields remain blank.</p>
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap"><button class="primary" type="submit">Save corrections & learn</button><a class="outline-button" href="{{ url_for('web.review_dashboard' if target_type == 'review' else 'web.admin') }}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}
