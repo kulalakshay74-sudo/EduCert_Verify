@@ -25,17 +25,28 @@ class BulkImportRouteTests(unittest.TestCase):
         cls.app.config.update(TESTING=True, SECRET_KEY="test-secret")
         cls.client = cls.app.test_client()
 
+    
     @classmethod
     def tearDownClass(cls):
+        # Close the SQLAlchemy session and release SQLite file handles.
+        with cls.app.app_context():
+            cls.db.session.remove()
+            cls.db.engine.dispose()
+
+        # Restore original environment variables.
         if cls.old_db is None:
             os.environ.pop("DATABASE_URL", None)
         else:
             os.environ["DATABASE_URL"] = cls.old_db
+
         if cls.old_upload is None:
             os.environ.pop("UPLOAD_DIR", None)
         else:
             os.environ["UPLOAD_DIR"] = cls.old_upload
+
+        # Now safely remove the temporary directory.
         cls.temp.cleanup()
+
 
     def setUp(self):
         with self.app.app_context():
