@@ -8,9 +8,32 @@ def norm(value):
     return "".join(ch.lower() for ch in str(value or "") if ch.isalnum())
 
 
+def _approved_learning_examples(limit=250):
+    """Load only administrator-approved corrections from the local database."""
+    try:
+        from ..models import CorrectionLog
+        rows = (CorrectionLog.query
+                .filter_by(approved_for_learning=True)
+                .order_by(CorrectionLog.created_at.desc())
+                .limit(limit).all())
+        examples = []
+        for row in rows:
+            try:
+                corrected = json.loads(row.corrected_fields_json or "{}")
+            except (TypeError, ValueError):
+                corrected = {}
+            if row.raw_ocr and corrected:
+                examples.append({"raw_ocr": row.raw_ocr, "corrected_fields": corrected})
+        return examples
+    except Exception:
+        # OCR remains usable outside an initialized Flask application context.
+        return []
+
+
 def extract_certificate(file_path):
     qr = decode_qr(file_path)
-    ocr = extract_ocr(file_path)
+    examples = _approved_learning_examples()
+    ocr = extract_ocr(file_path, learning_examples=examples)
     parsed = qr.get("parsed_data") or {}
     fields = ocr.get("fields", {})
 
@@ -36,7 +59,8 @@ def extract_certificate(file_path):
     if ocr.get("available"): confidence += 10
     confidence += min(15, sum(bool(extracted[k] and extracted[k] != "Unknown") for k in ["recipient_name", "institution_name", "course_name", "issuer"]) * 3.75)
     confidence = round(min(100, confidence), 1)
-    return {"fields": extracted, "confidence": confidence, "qr": qr, "ocr": ocr}
+    return {"fields": extracted, "confidence": confidence, "qr": qr, "ocr": ocr,
+            "adaptive": ocr.get("adaptive", {"enabled": False}), "approved_examples_used": len(examples)}
 
 
 def certificate_hash(fields):
