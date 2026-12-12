@@ -31,7 +31,7 @@ def _valid(field, value):
     if field in {"certificate_id", "student_id"}:
         return bool(re.search(r"[A-Za-z0-9]", value)) and len(value) >= (5 if field == "student_id" else 6)
     if field == "issue_date":
-        return bool(re.search(r"(?:\d{1,4}[-/. ]\d{1,2}[-/. ]\d{2,4}|\b20\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", low))
+        return bool(re.search(r"(?:\d{1,4}[-/. ]\d{1,2}[-/. ]\d{2,4}|\b20\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))", low))
     if field == "recipient_name":
         return 1 <= len(value.split()) <= 8 and not any(x in low for x in ("course", "internship", "certificate"))
     if field == "institution_name":
