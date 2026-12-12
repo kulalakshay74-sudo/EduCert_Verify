@@ -57,3 +57,16 @@ class VerificationLog(db.Model):
     score = db.Column(db.Float, default=0)
     details_json = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+
+class CorrectionLog(db.Model):
+    """Audit trail for administrator-approved certificate field corrections."""
+    id = db.Column(db.Integer, primary_key=True)
+    target_type = db.Column(db.String(30), nullable=False)
+    target_id = db.Column(db.Integer, nullable=False, index=True)
+    filename = db.Column(db.String(300))
+    original_fields_json = db.Column(db.Text)
+    corrected_fields_json = db.Column(db.Text, nullable=False)
+    raw_ocr = db.Column(db.Text)
+    approved_for_learning = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
