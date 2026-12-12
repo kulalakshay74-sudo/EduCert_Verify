@@ -24,14 +24,14 @@ def _norm(value):
 
 
 def _valid(field, value):
-    value = re.sub(r"\\s+", " ", str(value or "")).strip(" :|,;.-")
+    value = re.sub(r"\s+", " ", str(value or "")).strip(" :|,;.-")
     low = value.lower()
     if len(value) < 2 or len(value) > 180 or any(x in low for x in NOISE):
         return False
     if field in {"certificate_id", "student_id"}:
         return bool(re.search(r"[A-Za-z0-9]", value)) and len(value) >= (5 if field == "student_id" else 6)
     if field == "issue_date":
-        return bool(re.search(r"(?:\\d{1,4}[-/. ]\\d{1,2}[-/. ]\\d{2,4}|\\b20\\d{2}\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", low))
+        return bool(re.search(r"(?:\d{1,4}[-/. ]\d{1,2}[-/. ]\d{2,4}|\b20\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", low))
     if field == "recipient_name":
         return 1 <= len(value.split()) <= 8 and not any(x in low for x in ("course", "internship", "certificate"))
     if field == "institution_name":
@@ -128,7 +128,7 @@ def extract_adaptive_fields(words, text="", examples=None):
                         value = nxt["text"]
                         source = "below_label"
                         geometry = max(0.45, 1 - gap / 180)
-                value = re.split(r"\\s{2,}|[|]{1,}", value)[0].strip(" :|#-")
+                value = re.split(r"\s{2,}|[|]{1,}", value)[0].strip(" :|#-")
                 if _valid(field, value):
                     scores = [float(w.get("confidence", 0)) for w in (right_words or line_words) if float(w.get("confidence", -1)) >= 0]
                     ocr_score = sum(scores) / len(scores) if scores else 45.0
@@ -152,10 +152,10 @@ def extract_adaptive_fields(words, text="", examples=None):
     for line in lines:
         value = line["text"]
         if "issue_date" not in candidates and _valid("issue_date", value):
-            if re.search(r"\\b(?:19|20)\\d{2}\\b", value):
+            if re.search(r"\b(?:19|20)\d{2}\b", value):
                 candidates["issue_date"].append({"value": value, "score": 48.0, "source": "date_pattern", "label": ""})
         if "certificate_id" not in candidates:
-            m = re.search(r"\\b[A-Z0-9][A-Z0-9_-]{7,}\\b", value, re.I)
+            m = re.search(r"\b[A-Z0-9][A-Z0-9_-]{7,}\b", value, re.I)
             if m and _valid("certificate_id", m.group(0)):
                 candidates["certificate_id"].append({"value": m.group(0), "score": 42.0, "source": "identifier_pattern", "label": ""})
 
