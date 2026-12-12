@@ -38,6 +38,19 @@ The Admin Portal includes a dedicated **OCR Studio** at `/admin/ocr-studio`. Upl
 
 **Confidence interpretation:** OCR confidence estimates how clearly Tesseract recognized text; it is not a certificate authenticity score. Field confidence estimates are based on matching extracted field tokens to Tesseract word-confidence output. If no field-token match is found, the page's OCR confidence is used as a fallback and should be treated as an estimate.
 
+### Adaptive certificate extraction (local)
+
+The adaptive extraction phase adds a layout-independent candidate extractor that works with OCR word coordinates instead of relying only on fixed certificate templates.
+
+- Tesseract word-level bounding boxes and confidence values are retained during extraction.
+- Field candidates are identified from common labels and nearby text lines, including text positioned below a label.
+- Candidate confidence combines OCR confidence, label relevance and spatial proximity.
+- Administrator-approved correction records are stored locally and up to 250 recent examples are considered during later imports.
+- The extractor reports the selected candidate, alternative candidates and the reason/source used for a field.
+- Existing QR parsing and the previous OCR rules remain as complementary extraction paths.
+
+This is a deterministic, local example-based learner, not a general-purpose trained AI model. It can improve matching for recurring label patterns, but it cannot guarantee correct extraction from every certificate design. Low-confidence or ambiguous results should remain subject to administrator review. No paid API or cloud AI service is required.
+
 ### Admin features
 
 - Professional issuer dashboard
