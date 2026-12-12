@@ -27,7 +27,7 @@
 </td>
 <td><span class="status needs_review">NEEDS REVIEW</span><small>{{item.message or 'Incomplete automatic extraction'}}</small></td>
 <td>
-<form method="post" action="{{url_for('web.review_reextract', item_id=item.id)}}" style="display:inline"><button class="tiny">Re-extract</button></form>
+<a class="tiny" href="{{url_for('web.edit_extracted_fields', target_type='review', target_id=item.id)}}">Edit details</a> <form method="post" action="{{url_for('web.review_reextract', item_id=item.id)}}" style="display:inline"><button class="tiny">Re-extract</button></form>
 {% if item.certificate_id or d.get('certificate_id') %}<form method="post" action="{{url_for('web.review_approve', item_id=item.id)}}" style="display:inline"><button class="tiny success">Approve & Register</button></form>{% endif %}
 <form method="post" action="{{url_for('web.review_dismiss', item_id=item.id)}}" style="display:inline"><button class="tiny danger">Dismiss</button></form>
 </td>
