@@ -11,7 +11,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from werkzeug.utils import secure_filename
 
 from .extensions import db
-from .models import Certificate, VerificationLog, ImportBatch, ImportItem
+from .models import Certificate, VerificationLog, ImportBatch, ImportItem, CorrectionLog
 from .services.verifier import verify_certificate
 from .services.qr_service import decode_qr
 from .services.ocr_service import extract_ocr
@@ -519,3 +519,76 @@ def certificate_lookup(certificate_id):
         "credential_url": c.credential_url, "status": c.status, "certificate_hash": c.certificate_hash,
         "extraction_confidence": c.extraction_confidence, "ocr_confidence": c.ocr_confidence,
     }})
+
+
+# Administrator correction workflow. Corrections are audited and retained locally.
+CORRECTABLE_FIELDS = (
+    "certificate_id", "student_name", "recipient_name", "institution_name",
+    "student_id", "course_name", "issuer", "issue_date", "credential_url",
+)
+
+@web.route("/admin/corrections/<target_type>/<int:target_id>", methods=["GET", "POST"])
+@admin_required
+def edit_extracted_fields(target_type, target_id):
+    if target_type not in {"certificate", "review"}:
+        return "Invalid correction target", 404
+    record = (Certificate.query.get_or_404(target_id) if target_type == "certificate"
+              else ImportItem.query.get_or_404(target_id))
+    if target_type == "review" and record.status != "NEEDS_REVIEW":
+        flash("This review item is no longer pending.", "error")
+        return redirect(url_for("web.review_dashboard"))
+
+    if target_type == "certificate":
+        original = {key: getattr(record, key, None) or "" for key in CORRECTABLE_FIELDS}
+        filename, source_path = record.source_filename, record.source_path
+    else:
+        try:
+            original = json.loads(record.extracted_json or "{}")
+        except Exception:
+            original = {}
+        original = {key: original.get(key, "") or "" for key in CORRECTABLE_FIELDS}
+        filename, source_path = record.filename, record.source_path
+
+    if request.method == "POST":
+        corrected = {key: request.form.get(key, "").strip() for key in CORRECTABLE_FIELDS}
+        if not corrected["certificate_id"]:
+            flash("Certificate ID is required before saving corrections.", "error")
+            return render_template("edit_certificate.html", values=corrected, target_type=target_type,
+                                   target_id=target_id, filename=filename)
+        if target_type == "certificate":
+            duplicate = Certificate.query.filter(Certificate.certificate_id == corrected["certificate_id"],
+                                                Certificate.id != record.id).first()
+            if duplicate:
+                flash("That Certificate ID is already registered. Check the value before saving.", "error")
+                return render_template("edit_certificate.html", values=corrected, target_type=target_type,
+                                       target_id=target_id, filename=filename)
+            for key, value in corrected.items():
+                if key in {"student_name", "course_name", "issuer"} and not value:
+                    continue
+                setattr(record, key, value or None)
+            record.recipient_name = corrected["recipient_name"] or corrected["student_name"]
+            record.student_name = corrected["student_name"] or corrected["recipient_name"] or "Unknown"
+            record.certificate_hash = certificate_hash(corrected)
+        else:
+            record.extracted_json = json.dumps(corrected, ensure_ascii=False)
+            record.certificate_id = corrected["certificate_id"]
+            record.message = "Administrator corrected extracted fields. Review and approve to register."
+
+        raw_ocr = ""
+        if source_path and Path(source_path).exists():
+            try:
+                raw_ocr = extract_ocr(source_path).get("text", "")
+            except Exception:
+                pass
+        db.session.add(CorrectionLog(
+            target_type=target_type, target_id=target_id, filename=filename,
+            original_fields_json=json.dumps(original, ensure_ascii=False),
+            corrected_fields_json=json.dumps(corrected, ensure_ascii=False),
+            raw_ocr=raw_ocr, approved_for_learning=True,
+        ))
+        db.session.commit()
+        flash("Corrections saved and added to the local learning examples.", "success")
+        return redirect(url_for("web.review_dashboard" if target_type == "review" else "web.admin"))
+
+    return render_template("edit_certificate.html", values=original, target_type=target_type,
+                           target_id=target_id, filename=filename)
