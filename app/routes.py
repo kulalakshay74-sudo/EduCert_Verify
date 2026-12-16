@@ -250,20 +250,24 @@ def bulk_import_file(batch_id):
         fields = result.get("fields", {})
         cid = fields.get("certificate_id", "")
         score = result.get("ocr", {}).get("confidence", 0)
+        review_reasons = result.get("review_reasons", [])
         if not cid:
             batch.needs_review += 1
-            status, message = "NEEDS_REVIEW", "Certificate ID could not be extracted from QR/OCR."
+            status, message = "NEEDS_REVIEW", "Certificate ID could not be extracted. " + " ".join(review_reasons)
         elif _find_certificate(cid):
             batch.duplicates += 1
             status, message = "DUPLICATE", "Certificate ID already exists in the registry."
+        elif not result.get("auto_approve", False):
+            batch.needs_review += 1
+            status, message = "NEEDS_REVIEW", "Automatic registration blocked: " + (" ".join(review_reasons) or "field validation requires administrator review.")
         else:
             values = fields.copy()
             values["certificate_hash"] = certificate_hash(values)
             values["source_file_hash"] = file_hash(path)
-            values.update({"source_filename": original_name, "source_path": str(path), "extraction_method": "QR+OCR" if result.get("qr", {}).get("found") else "OCR", "extraction_confidence": result.get("confidence", 0), "ocr_confidence": score, "raw_ocr": result.get("ocr", {}).get("text", ""), "extraction_version": "2.0", "status": "ACTIVE"})
+            values.update({"source_filename": original_name, "source_path": str(path), "extraction_method": "QR+OCR", "extraction_confidence": result.get("confidence", 0), "ocr_confidence": score, "raw_ocr": result.get("ocr", {}).get("text", ""), "extraction_version": "3.0", "status": "ACTIVE"})
             db.session.add(Certificate(**values))
             batch.imported += 1
-            status, message = "IMPORTED", "Certificate added to the registry."
+            status, message = "IMPORTED", "Validated structured QR certificate added to the registry."
     except Exception as exc:
         batch.failed += 1
         message = str(exc)[:490]
@@ -303,34 +307,39 @@ def bulk_import():
             ocr_score = result.get("ocr", {}).get("confidence", 0)
             extracted = result["fields"]
             cid = extracted.get("certificate_id", "")
+            review_reasons = result.get("review_reasons", [])
             if not cid:
                 batch.needs_review += 1
                 item_status = "NEEDS_REVIEW"
-                message = "Certificate ID could not be extracted from QR/OCR."
+                message = "Certificate ID could not be extracted. " + " ".join(review_reasons)
             else:
                 existing = _find_certificate(cid)
                 if existing:
                     batch.duplicates += 1
                     item_status = "DUPLICATE"
                     message = f"Already registered as {existing.certificate_id}."
+                elif not result.get("auto_approve", False):
+                    batch.needs_review += 1
+                    item_status = "NEEDS_REVIEW"
+                    message = "Automatic registration blocked: " + (" ".join(review_reasons) or "field validation requires administrator review.")
                 else:
                     values = extracted.copy()
                     values["certificate_hash"] = certificate_hash(values)
                     values["source_file_hash"] = file_hash(path)
-                    values["extraction_version"] = "2.0"
+                    values["extraction_version"] = "3.0"
                     values.update({
                         "source_filename": original_name,
                         "source_path": str(path),
-                        "extraction_method": "QR+OCR" if result["qr"].get("found") else "OCR",
+                        "extraction_method": "QR+OCR",
                         "extraction_confidence": result["confidence"],
-                        "ocr_confidence": result["ocr"].get("confidence", 0),
-                        "raw_ocr": result["ocr"].get("text", ""),
+                        "ocr_confidence": result.get("ocr", {}).get("confidence", 0),
+                        "raw_ocr": result.get("ocr", {}).get("text", ""),
                         "status": "ACTIVE",
                     })
                     db.session.add(Certificate(**values))
                     batch.imported += 1
                     item_status = "IMPORTED"
-                    message = f"Imported automatically with {result['confidence']}% extraction confidence."
+                    message = "Validated structured QR certificate added to the registry."
         except Exception as exc:
             batch.failed += 1
             message = str(exc)[:490]
