@@ -12,6 +12,8 @@ def test_virtual_internship_layout_extracts_identity_and_duration_separately():
     During June - August 2026
     Supported By
     SIEMENS
+    Siemens Industry Software (India) Pvt. Ltd
+    EduSkills
     Gaurav Pai
     Head - Strategy and Operations
     Dr. Buddha Chandrasekhar
