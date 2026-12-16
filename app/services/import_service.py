@@ -66,6 +66,10 @@ def extract_certificate(file_path):
         "course_name": _value(parsed, "course_name", "course", "program", "programme"),
         "issuer": _value(parsed, "issuer", "issued_by", "provider"),
         "issue_date": _value(parsed, "issue_date", "issued_at", "date_issued"),
+        "internship_period": _value(parsed, "internship_period", "duration", "training_period"),
+        "grade": _value(parsed, "grade", "awarded_grade", "final_grade"),
+        "supporting_organization": _value(parsed, "supporting_organization", "supported_by", "sponsor"),
+        "signatories": _value(parsed, "signatories", "signatory"),
         "credential_url": _value(parsed, "credential_url", "verification_url"),
     }
 
@@ -77,12 +81,18 @@ def extract_certificate(file_path):
         "course_name": ("course_name",),
         "issuer": ("issuer",),
         "issue_date": ("issue_date",),
+        "internship_period": ("internship_period", "duration"),
+        "grade": ("grade", "awarded_grade"),
+        "supporting_organization": ("supporting_organization",),
+        "signatories": ("signatories",),
     }
     fields = {}
     for field, aliases in ocr_aliases.items():
         fields[field] = qr_values.get(field) or _value(ocr_fields, *aliases)
     fields["credential_url"] = qr_values["credential_url"] or (qr.get("raw_data", "") if qr.get("payload_type") == "url" else "")
     fields["student_name"] = fields["recipient_name"]
+    # Optional metadata is preserved when detected; absence does not block a
+    # certificate whose four registry identity fields are reliable.
 
     review_reasons = []
     required = ("certificate_id", "recipient_name", "institution_name", "course_name")
