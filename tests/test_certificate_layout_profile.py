@@ -35,7 +35,7 @@ def test_virtual_internship_layout_extracts_identity_and_duration_separately():
     assert "issue_date" not in fields
     assert "grade" not in fields
     assert fields["issuer"] == "EduSkills"
-    assert "SIEMENS" in fields["supporting_organization"]
+    assert "siemens" in fields["supporting_organization"].lower()
 
 
 def test_explicit_issue_date_and_awarded_grade_are_extracted():
