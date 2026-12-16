@@ -132,7 +132,7 @@ def _extract_fields(text):
                     # Ignore completion duration fragments such as "8-weeks";
                     # the actual course title is normally on the following line.
                     is_duration = bool(re.fullmatch(
-                        r"(?:for\\s+)?\\d+\\s*[- ]?\\s*(?:weeks?|months?|days?)",
+                        r"(?:for\s+)?\d+\s*[- ]?\s*(?:weeks?|months?|days?)",
                         inline_candidate,
                         flags=re.I,
                     ))
