@@ -49,3 +49,39 @@ def test_explicit_issue_date_and_awarded_grade_are_extracted():
     """)
     assert fields["issue_date"] == "16 December 2026"
     assert fields["grade"] == "A"
+
+
+def test_internship_title_does_not_capture_student_name_as_course():
+    fields = _extract_fields("""
+    Certificate of Virtual Internship
+    Akshay
+    Srinivas Institute of Technology
+    has successfully completed the 10-weeks
+    Zero Trust Cloud Security Virtual Internship
+    During January - March 2026
+    Certificate ID: 44348b9019832ddb03f5
+    Student ID: STU69748ed416d031769246420
+    """)
+    assert fields["recipient_name"] == "Akshay"
+    assert fields["institution_name"] == "Srinivas Institute of Technology"
+    assert fields["course_name"] == "Zero Trust Cloud Security Virtual Internship"
+
+
+def test_internship_word_in_heading_does_not_capture_next_line():
+    fields = _extract_fields("""
+    Internship Certificate
+    Riya Sharma
+    Green Valley College
+    Successfully completed the course
+    Cloud Computing Fundamentals
+    """)
+    assert fields.get("course_name") == "Cloud Computing Fundamentals"
+
+
+def test_explicit_course_label_still_works():
+    fields = _extract_fields("""
+    Student Name: Asha Rao
+    College: North Valley Institute
+    Course: Python Programming
+    """)
+    assert fields["course_name"] == "Python Programming"
