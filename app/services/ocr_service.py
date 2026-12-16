@@ -143,12 +143,12 @@ def _extract_fields(text):
                     ):
                         fields["course_name"] = inline_candidate
                 if "course_name" not in fields:
-                    for candidate in lines[i + 1:i + 5]:
+                    for candidate in lines[i + 1:i + 8]:
                         candidate_low = candidate.lower()
                         if (
                             len(candidate) >= 4
-                            and not _is_noise(candidate)
-                            and not any(k in candidate_low for k in ["during ", "duration", "supported by", "certificate id", "student id"])
+                            and (not _is_noise(candidate) or "internship" in candidate_low)
+                            and not any(k in candidate_low for k in ["during ", "duration", "supported by", "certificate id", "student id", "siemens", "eduskills"])
                             and not re.search(r"\b(?:20\d{2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b", candidate_low)
                         ):
                             fields["course_name"] = candidate
