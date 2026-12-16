@@ -11,7 +11,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from werkzeug.utils import secure_filename
 
 from .extensions import db
-from .models import Certificate, VerificationLog, ImportBatch, ImportItem
+from .models import Certificate, VerificationLog, ImportBatch, ImportItem, AdminActivityLog
 from .services.verifier import verify_certificate
 from .services.qr_service import decode_qr
 from .services.ocr_service import extract_ocr
@@ -32,6 +32,9 @@ def admin_required(fn):
         return fn(*args, **kwargs)
     return wrapper
 
+
+def _record_admin_action(action, target=None, details=None, category="ACTIVITY"):
+    db.session.add(AdminActivityLog(category=category, actor=session.get("admin_user", "admin"), action=action, target=str(target)[:300] if target is not None else None, details=json.dumps(details, ensure_ascii=False, default=str) if details is not None else None))
 
 def allowed_file(name):
     return "." in name and name.rsplit(".", 1)[1].lower() in ALLOWED
@@ -103,6 +106,9 @@ def admin_login_post():
     password = request.form.get("password", "")
     if secrets.compare_digest(username, os.getenv("ADMIN_USERNAME", "admin")) and secrets.compare_digest(password, os.getenv("ADMIN_PASSWORD", "admin123")):
         session["admin"] = True
+        session["admin_user"] = username
+        _record_admin_action("ADMIN_LOGIN", username, {"result": "success"}, "CONTROL")
+        db.session.commit()
         return redirect(url_for("web.admin"))
     flash("Invalid admin credentials.", "error")
     return redirect(url_for("web.admin_login"))
@@ -148,6 +154,7 @@ def admin():
         base = base.filter_by(status=status)
     certificates = base.order_by(Certificate.created_at.desc()).all()
     logs = VerificationLog.query.order_by(VerificationLog.created_at.desc()).limit(15).all()
+    activity_logs = AdminActivityLog.query.order_by(AdminActivityLog.created_at.desc()).limit(10).all()
     batches = ImportBatch.query.order_by(ImportBatch.created_at.desc()).limit(8).all()
     session["review_count"] = ImportItem.query.filter_by(status="NEEDS_REVIEW").count()
     stats = {
@@ -157,7 +164,7 @@ def admin():
         "revoked": Certificate.query.filter_by(status="REVOKED").count(),
         "verified": VerificationLog.query.filter_by(result="VERIFIED").count(),
     }
-    return render_template("admin.html", certificates=certificates, logs=logs, batches=batches, stats=stats, query=query, status=status)
+    return render_template("admin.html", certificates=certificates, logs=logs, activity_logs=activity_logs, batches=batches, stats=stats, query=query, status=status)
 
 
 @web.post("/admin/clear-data")
@@ -165,7 +172,16 @@ def admin():
 def clear_data():
     """Clear the active database registry/history and configured uploaded files."""
     confirmation = request.form.get("confirmation", "").strip()
+    password = request.form.get("delete_password", "")
+    expected_password = os.getenv("ADMIN_DELETE_PASSWORD", "101010")
+    if not secrets.compare_digest(password, expected_password):
+        _record_admin_action("CLEAR_DATA_DENIED", "all application data", {"reason": "incorrect deletion password"}, "CONTROL")
+        db.session.commit()
+        flash("Incorrect deletion password. No data were deleted.", "error")
+        return redirect(url_for("web.admin"))
     if confirmation != "DELETE ALL DATA":
+        _record_admin_action("CLEAR_DATA_DENIED", "all application data", {"reason": "confirmation phrase mismatch"}, "CONTROL")
+        db.session.commit()
         flash('Data were not deleted. Type DELETE ALL DATA exactly to confirm.', "error")
         return redirect(url_for("web.admin"))
 
@@ -178,6 +194,7 @@ def clear_data():
         ImportItem.query.delete(synchronize_session=False)
         ImportBatch.query.delete(synchronize_session=False)
         Certificate.query.delete(synchronize_session=False)
+        _record_admin_action("CLEAR_ALL_DATA", "all application data", {"result": "success"}, "CONTROL")
         db.session.commit()
 
         upload_dir.mkdir(parents=True, exist_ok=True)
@@ -318,6 +335,50 @@ def bulk_import():
     return redirect(url_for("web.admin"))
 
 
+@web.get("/admin/certificates/<int:cert_id>/edit")
+@admin_required
+def edit_certificate(cert_id):
+    cert = Certificate.query.get_or_404(cert_id)
+    return render_template("edit_certificate.html", cert=cert)
+
+@web.post("/admin/certificates/<int:cert_id>/edit")
+@admin_required
+def update_certificate(cert_id):
+    cert = Certificate.query.get_or_404(cert_id)
+    fields = ("certificate_id", "student_name", "recipient_name", "student_id", "institution_name", "course_name", "issuer", "issue_date", "credential_url", "status")
+    before = {field: getattr(cert, field) for field in fields}
+    cid = request.form.get("certificate_id", "").strip()
+    if not cid:
+        flash("Certificate ID is required.", "error")
+        return redirect(url_for("web.edit_certificate", cert_id=cert.id))
+    duplicate = _find_certificate(cid)
+    if duplicate and duplicate.id != cert.id:
+        flash("That certificate ID is already used by another record.", "error")
+        return redirect(url_for("web.edit_certificate", cert_id=cert.id))
+    recipient = request.form.get("recipient_name", "").strip()
+    cert.certificate_id = cid
+    cert.recipient_name = recipient or None
+    cert.student_name = recipient or "Unknown"
+    for field in ("student_id", "institution_name", "issue_date", "credential_url"):
+        setattr(cert, field, request.form.get(field, "").strip() or None)
+    for field in ("course_name", "issuer"):
+        setattr(cert, field, request.form.get(field, "").strip() or "Unknown")
+    requested_status = request.form.get("status", cert.status).strip()
+    if requested_status in {"ACTIVE", "REVOKED"}: cert.status = requested_status
+    cert.certificate_hash = certificate_hash({field: getattr(cert, field) for field in ("certificate_id", "student_name", "recipient_name", "student_id", "institution_name", "course_name", "issuer", "issue_date", "credential_url")})
+    after = {field: getattr(cert, field) for field in fields}
+    changes = {field: {"from": before[field], "to": after[field]} for field in fields if before[field] != after[field]}
+    _record_admin_action("CERTIFICATE_EDITED", cert.certificate_id, changes, "CONTROL")
+    db.session.commit()
+    flash("Certificate updated. Changes were recorded in the admin log.", "success")
+    return redirect(url_for("web.admin"))
+
+@web.get("/admin/activity")
+@admin_required
+def admin_activity():
+    entries = AdminActivityLog.query.order_by(AdminActivityLog.created_at.desc()).limit(500).all()
+    return render_template("activity_log.html", entries=entries)
+
 @web.post("/admin/certificates/<int:cert_id>/reprocess")
 @admin_required
 def reprocess(cert_id):
@@ -351,6 +412,7 @@ def reprocess(cert_id):
 def revoke(cert_id):
     c = Certificate.query.get_or_404(cert_id)
     c.status = "REVOKED"
+    _record_admin_action("CERTIFICATE_REVOKED", c.certificate_id, {"status": "REVOKED"}, "CONTROL")
     db.session.commit()
     flash(f"Certificate {c.certificate_id} revoked.", "success")
     return redirect(url_for("web.admin"))
@@ -361,6 +423,7 @@ def revoke(cert_id):
 def activate(cert_id):
     c = Certificate.query.get_or_404(cert_id)
     c.status = "ACTIVE"
+    _record_admin_action("CERTIFICATE_ACTIVATED", c.certificate_id, {"status": "ACTIVE"}, "CONTROL")
     db.session.commit()
     flash(f"Certificate {c.certificate_id} activated.", "success")
     return redirect(url_for("web.admin"))
@@ -470,6 +533,7 @@ def review_approve(item_id):
             "status": "ACTIVE",
         })
         db.session.add(Certificate(**values))
+        _record_admin_action("REVIEW_APPROVED", cid, {"recipient_name": recipient, "student_id": student_id, "institution_name": institution}, "ACTIVITY")
         item.certificate_id = cid
         item.extracted_json = json.dumps(values, ensure_ascii=False)
         item.status = "IMPORTED"
@@ -488,6 +552,7 @@ def review_dismiss(item_id):
     item = ImportItem.query.get_or_404(item_id)
     item.status = "DISMISSED"
     item.message = "Dismissed by administrator."
+    _record_admin_action("REVIEW_DISMISSED", item.filename, {"item_id": item.id}, "CONTROL")
     db.session.commit()
     flash(f"{item.filename} removed from the active review queue.", "success")
     return redirect(url_for("web.review_dashboard"))
