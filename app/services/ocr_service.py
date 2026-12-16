@@ -115,27 +115,34 @@ def _extract_fields(text):
                 fields["institution_name"] = line
                 break
 
-    # Prefer the course line immediately following completion wording.
-    if fields.get("course_name", "").lower() in {"this is to certify that", "certificate", "certificate of virtual internship"}:
+    # A title containing "internship" is not itself a course field.
+    if fields.get("course_name", "").lower() in {"this is to certify that", "certificate", "certificate of virtual internship", "internship certificate"}:
         fields.pop("course_name", None)
+
+    # Prefer the first meaningful line after completion wording. Course names
+    # often do not contain generic words such as "course" or "training".
     if "course_name" not in fields:
         for i, line in enumerate(lines):
             low = line.lower()
             if "successfully completed" in low:
-                for candidate in lines[i + 1:i + 4]:
-                    candidate_low = candidate.lower()
-                    if any(k in candidate_low for k in ["internship", "course", "training", "certification"]):
-                        if not any(k in candidate_low for k in ["certificate of", "supported by", "education internship"]):
+                # Handle text appearing after the completion phrase on the same line.
+                same_line = re.split(r"successfully completed(?: the)?(?: course| internship| program(?:me)?)?", line, flags=re.I)
+                if len(same_line) > 1:
+                    inline_candidate = _clean_line(same_line[-1])
+                    if len(inline_candidate) >= 4 and not _is_noise(inline_candidate):
+                        fields["course_name"] = inline_candidate
+                if "course_name" not in fields:
+                    for candidate in lines[i + 1:i + 5]:
+                        candidate_low = candidate.lower()
+                        if (
+                            len(candidate) >= 4
+                            and not _is_noise(candidate)
+                            and not any(k in candidate_low for k in ["during ", "duration", "supported by", "certificate id", "student id"])
+                            and not re.search(r"\b(?:20\d{2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b", candidate_low)
+                        ):
                             fields["course_name"] = candidate
                             break
                 if "course_name" in fields:
-                    break
-    if "course_name" not in fields:
-        for line in lines:
-            low = line.lower()
-            if any(k in low for k in ["internship", "certification", "course", "training"]):
-                if not any(k in low for k in ["certificate of", "supported by", "education internship", "this is to certify"]):
-                    fields["course_name"] = line
                     break
 
     # A period such as "During June - August 2026" is not an issue date.
