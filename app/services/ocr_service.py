@@ -129,7 +129,18 @@ def _extract_fields(text):
                 same_line = re.split(r"successfully completed(?: the)?(?: course| internship| program(?:me)?)?", line, flags=re.I)
                 if len(same_line) > 1:
                     inline_candidate = _clean_line(same_line[-1])
-                    if len(inline_candidate) >= 4 and not _is_noise(inline_candidate):
+                    # Ignore completion duration fragments such as "8-weeks";
+                    # the actual course title is normally on the following line.
+                    is_duration = bool(re.fullmatch(
+                        r"(?:for\\s+)?\\d+\\s*[- ]?\\s*(?:weeks?|months?|days?)",
+                        inline_candidate,
+                        flags=re.I,
+                    ))
+                    if (
+                        len(inline_candidate) >= 4
+                        and not _is_noise(inline_candidate)
+                        and not is_duration
+                    ):
                         fields["course_name"] = inline_candidate
                 if "course_name" not in fields:
                     for candidate in lines[i + 1:i + 5]:
