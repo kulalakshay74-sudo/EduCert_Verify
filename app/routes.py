@@ -411,54 +411,74 @@ def review_approve(item_id):
     if item.status != "NEEDS_REVIEW":
         flash("This review item is no longer pending.", "error")
         return redirect(url_for("web.review_dashboard"))
+
     try:
         extracted = json.loads(item.extracted_json or "{}")
-    except Exception:
+        if not isinstance(extracted, dict):
+            extracted = {}
+    except (TypeError, ValueError):
         extracted = {}
-    # Allow the administrator to supply or correct an ID when OCR could not read it.
-    submitted_cid = request.form.get("certificate_id", "").strip()
-    cid = submitted_cid or extracted.get("certificate_id") or item.certificate_id
+
+    # Use the administrator's corrected values, falling back to OCR values.
+    cid = request.form.get("certificate_id", "").strip() or str(extracted.get("certificate_id") or item.certificate_id or "").strip()
+    recipient = request.form.get("recipient_name", "").strip() or str(extracted.get("recipient_name") or extracted.get("student_name") or "").strip()
+    student_id = request.form.get("student_id", "").strip() or str(extracted.get("student_id") or "").strip()
+    institution = request.form.get("institution_name", "").strip() or str(extracted.get("institution_name") or "").strip()
+    course = request.form.get("course_name", "").strip() or str(extracted.get("course_name") or "").strip()
+    issuer = request.form.get("issuer", "").strip() or str(extracted.get("issuer") or "").strip()
+    issue_date = request.form.get("issue_date", "").strip() or str(extracted.get("issue_date") or "").strip()
+    credential_url = request.form.get("credential_url", "").strip() or str(extracted.get("credential_url") or "").strip()
+
     if not cid:
-        flash("Enter the certificate ID before approving this item.", "error")
-        return redirect(url_for("web.review_dashboard"))
-    extracted["certificate_id"] = cid
-    existing = _find_certificate(cid)
-    if existing:
-        item.status = "DUPLICATE"
-        item.message = f"Already registered as {existing.certificate_id}."
-        db.session.commit()
-        flash("This certificate already exists in the registry.", "error")
+        flash("Certificate ID is required before registration.", "error")
         return redirect(url_for("web.review_dashboard"))
     if not item.source_path or not Path(item.source_path).exists():
         flash("Original uploaded file is unavailable; cannot safely register it.", "error")
         return redirect(url_for("web.review_dashboard"))
+
+    existing = _find_certificate(cid)
+    if existing:
+        flash(f"Certificate ID {cid} is already registered as {existing.certificate_id}.", "error")
+        return redirect(url_for("web.review_dashboard"))
+
+    # Keep both name fields aligned so existing registry views remain compatible.
+    values = dict(extracted)
+    values.update({
+        "certificate_id": cid,
+        "student_name": recipient or "Unknown",
+        "recipient_name": recipient or None,
+        "student_id": student_id or None,
+        "institution_name": institution or None,
+        "course_name": course or "Unknown",
+        "issuer": issuer or "Unknown",
+        "issue_date": issue_date or None,
+        "credential_url": credential_url or None,
+    })
+
     try:
-        values = dict(extracted)
+        qr = decode_qr(item.source_path)
         values["certificate_hash"] = certificate_hash(values)
         values["source_file_hash"] = file_hash(item.source_path)
         values.update({
             "source_filename": item.filename,
             "source_path": item.source_path,
-            "extraction_method": "QR+OCR" if (extract_certificate(item.source_path)["qr"].get("found")) else "OCR",
-            "extraction_confidence": 100 if cid else 0,
-            "ocr_confidence": extract_ocr(item.source_path).get("confidence", 0),
-            "extraction_version": "3.0",
+            "extraction_method": "QR+OCR" if qr.get("found") else "OCR",
+            "extraction_confidence": 100,
+            "ocr_confidence": item.ocr_confidence or 0,
+            "extraction_version": "3.1",
             "raw_ocr": "",
             "status": "ACTIVE",
         })
-        # Avoid Unknown/null values violating model defaults.
-        values["student_name"] = values.get("student_name") or values.get("recipient_name") or "Unknown"
-        values["recipient_name"] = values.get("recipient_name") or values["student_name"]
-        values["course_name"] = values.get("course_name") or "Unknown"
-        values["issuer"] = values.get("issuer") or "Unknown"
         db.session.add(Certificate(**values))
+        item.certificate_id = cid
+        item.extracted_json = json.dumps(values, ensure_ascii=False)
         item.status = "IMPORTED"
-        item.message = "Approved from Review Queue and registered."
+        item.message = "Reviewed, corrected and approved by administrator."
         db.session.commit()
-        flash(f"{cid} approved and added to the registry.", "success")
+        flash(f"{cid} corrected and registered successfully.", "success")
     except Exception as exc:
         db.session.rollback()
-        flash(f"Approval failed: {str(exc)[:250]}", "error")
+        flash(f"Registration failed: {str(exc)[:250]}", "error")
     return redirect(url_for("web.review_dashboard"))
 
 
