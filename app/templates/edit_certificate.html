@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Edit Certificate · EduCert Verify{% endblock %}
+{% block content %}
+<section class="table-card" style="max-width:850px;margin:2rem auto;padding:1.5rem">
+  <span class="eyebrow">REGISTRY MANAGEMENT</span><h1>Edit certificate</h1>
+  <p>Correct extracted details here. Changes are recorded in the administrator control log.</p>
+  <form method="post" action="{{url_for('web.update_certificate', cert_id=cert.id)}}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem">
+    <label>Certificate ID<input name="certificate_id" value="{{cert.certificate_id or ''}}" required></label>
+    <label>Recipient / student name<input name="recipient_name" value="{{cert.recipient_name or cert.student_name or ''}}"></label>
+    <label>Student ID<input name="student_id" value="{{cert.student_id or ''}}"></label>
+    <label>College / institution<input name="institution_name" value="{{cert.institution_name or ''}}"></label>
+    <label>Course / programme<input name="course_name" value="{{cert.course_name or ''}}"></label>
+    <label>Issuer<input name="issuer" value="{{cert.issuer or ''}}"></label>
+    <label>Issue date<input name="issue_date" value="{{cert.issue_date or ''}}"></label>
+    <label>Credential URL<input name="credential_url" value="{{cert.credential_url or ''}}"></label>
+    <label>Status<select name="status"><option value="ACTIVE" {% if cert.status=='ACTIVE' %}selected{% endif %}>Active</option><option value="REVOKED" {% if cert.status=='REVOKED' %}selected{% endif %}>Revoked</option></select></label>
+    <div style="grid-column:1/-1;display:flex;gap:.75rem;flex-wrap:wrap"><button class="primary" type="submit">Save changes</button><a class="outline-button" href="{{url_for('web.admin')}}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}
