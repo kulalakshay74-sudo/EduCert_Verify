@@ -20,8 +20,10 @@ FIELD_PATTERNS = {
     "institution_name": [
         r"(?:institution|institution\s*name|college|college\s*name|university|school)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 &.,'()\/-]{3,})"
     ],
+    # Course names must follow an explicit field label on the same line.
+    # "Internship" is document content/title wording, not a reliable field label.
     "course_name": [
-        r"(?:course|program|certification|internship)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 &+./()_-]{3,})"
+        r"(?im)^\\s*(?:course(?:\\s*name)?|program(?:me)?(?:\\s*name)?|certification)\\s*[:\\-]\\s*([^\\r\\n]{4,})$"
     ],
     "issue_date": [
         r"(?:issue\s*date|date\s*of\s*issue|issued)\s*[:\-]?\s*([0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4}|[A-Za-z]+\s+[0-9]{1,2},?\s+[0-9]{4})"
