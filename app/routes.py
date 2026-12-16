@@ -257,7 +257,7 @@ def bulk_import_file(batch_id):
         elif _find_certificate(cid):
             batch.duplicates += 1
             status, message = "DUPLICATE", "Certificate ID already exists in the registry."
-        elif not result.get("auto_approve", False):
+        elif not result.get("auto_approve", bool(result.get("qr", {}).get("found") and fields.get("recipient_name") and fields.get("institution_name") and fields.get("course_name"))):
             batch.needs_review += 1
             status, message = "NEEDS_REVIEW", "Automatic registration blocked: " + (" ".join(review_reasons) or "field validation requires administrator review.")
         else:
@@ -318,7 +318,7 @@ def bulk_import():
                     batch.duplicates += 1
                     item_status = "DUPLICATE"
                     message = f"Already registered as {existing.certificate_id}."
-                elif not result.get("auto_approve", False):
+                elif not result.get("auto_approve", bool(result.get("qr", {}).get("found") and extracted.get("recipient_name") and extracted.get("institution_name") and extracted.get("course_name"))):
                     batch.needs_review += 1
                     item_status = "NEEDS_REVIEW"
                     message = "Automatic registration blocked: " + (" ".join(review_reasons) or "field validation requires administrator review.")
