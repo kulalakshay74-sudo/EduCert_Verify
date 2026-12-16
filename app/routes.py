@@ -444,6 +444,86 @@ def activate(cert_id):
     return redirect(url_for("web.admin"))
 
 
+@web.post("/admin/review/reprocess-all")
+@admin_required
+def review_reprocess_all():
+    """Re-run the current extraction rules against pending items and import only reliable results."""
+    pending = ImportItem.query.filter_by(status="NEEDS_REVIEW").order_by(ImportItem.id.asc()).all()
+    imported = duplicates = still_review = unavailable = 0
+
+    for item in pending:
+        if not item.source_path or not Path(item.source_path).exists():
+            unavailable += 1
+            still_review += 1
+            continue
+        try:
+            result = extract_certificate(item.source_path)
+            fields = result.get("fields", {})
+            cid = (fields.get("certificate_id") or "").strip()
+            item.extracted_json = json.dumps({
+                "fields": fields,
+                "review_reasons": result.get("review_reasons", []),
+                "raw_ocr": result.get("ocr", {}).get("text", ""),
+            }, ensure_ascii=False)
+            item.ocr_confidence = result.get("ocr", {}).get("confidence", 0)
+
+            if not cid or not result.get("auto_approve"):
+                item.message = "Still needs review: " + (" ".join(result.get("review_reasons", [])) or "required fields are incomplete or uncertain.")
+                still_review += 1
+                continue
+
+            existing = _find_certificate(cid)
+            if existing:
+                item.status = "DUPLICATE"
+                item.certificate_id = cid
+                item.message = f"Already registered as {existing.certificate_id}."
+                duplicates += 1
+                batch = db.session.get(ImportBatch, item.batch_id)
+                if batch and batch.needs_review:
+                    batch.needs_review = max(0, batch.needs_review - 1)
+                if batch:
+                    batch.duplicates += 1
+                continue
+
+            values = fields.copy()
+            values["certificate_hash"] = certificate_hash(values)
+            values["source_file_hash"] = file_hash(item.source_path)
+            values.update({
+                "source_filename": item.filename,
+                "source_path": item.source_path,
+                "extraction_method": "QR+OCR" if result.get("qr", {}).get("found") else "OCR",
+                "extraction_confidence": result.get("confidence", 0),
+                "ocr_confidence": result.get("ocr", {}).get("confidence", 0),
+                "raw_ocr": result.get("ocr", {}).get("text", ""),
+                "extraction_version": "3.1",
+                "status": "ACTIVE",
+            })
+            db.session.add(Certificate(**values))
+            item.status = "IMPORTED"
+            item.certificate_id = cid
+            item.message = "Automatically registered after successful reprocessing with the updated extraction rules."
+            batch = db.session.get(ImportBatch, item.batch_id)
+            if batch:
+                batch.needs_review = max(0, batch.needs_review - 1)
+                batch.imported += 1
+            imported += 1
+        except Exception as exc:
+            item.message = f"Reprocessing error: {str(exc)[:350]}"
+            still_review += 1
+
+    _record_admin_action("REVIEW_QUEUE_REPROCESSED", "pending review items", {
+        "checked": len(pending), "imported": imported, "duplicates": duplicates,
+        "still_review": still_review, "unavailable_files": unavailable,
+    }, "ACTIVITY")
+    db.session.commit()
+    flash(
+        f"Reprocessing complete: {imported} imported, {duplicates} duplicates, "
+        f"{still_review} still need review ({unavailable} original files unavailable).",
+        "success" if imported or duplicates else "error",
+    )
+    return redirect(url_for("web.review_dashboard"))
+
+
 @web.get("/admin/review")
 @admin_required
 def review_dashboard():
