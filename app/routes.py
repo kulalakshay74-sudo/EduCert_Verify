@@ -110,12 +110,17 @@ def admin_login_post():
         _record_admin_action("ADMIN_LOGIN", username, {"result": "success"}, "CONTROL")
         db.session.commit()
         return redirect(url_for("web.admin"))
+    _record_admin_action("ADMIN_LOGIN_FAILED", username or "unknown", {"result": "failure"}, "CONTROL")
+    db.session.commit()
     flash("Invalid admin credentials.", "error")
     return redirect(url_for("web.admin_login"))
 
 
 @web.post("/admin/logout")
 def admin_logout():
+    if session.get("admin"):
+        _record_admin_action("ADMIN_LOGOUT", session.get("admin_user", "admin"), {"result": "success"}, "CONTROL")
+        db.session.commit()
     session.clear()
     return redirect(url_for("web.index"))
 
