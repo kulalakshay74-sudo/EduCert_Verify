@@ -85,3 +85,4 @@ def test_missing_core_course_is_sent_to_review():
 
     assert result["auto_approve"] is False
     assert any("Course/program" in reason for reason in result["review_reasons"])
+    assert result["fields"]["course_name"] == ""
