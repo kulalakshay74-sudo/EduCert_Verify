@@ -223,6 +223,7 @@ def bulk_import_start():
         return jsonify({"error": f"Select between 1 and {limit} files."}), 400
     batch = ImportBatch(total_files=total)
     db.session.add(batch)
+    _record_admin_action("BULK_IMPORT_STARTED", "import batch", {"total_files": total_files}, "ACTIVITY")
     db.session.commit()
     return jsonify({"batch_id": batch.id, "total": total})
 
