@@ -7,7 +7,12 @@
     <h1>Review Queue</h1>
     <p>Check and correct the extracted information before registering a certificate. Missing details can be entered manually.</p>
   </div>
-  <div class="head-actions"><a class="outline-button" href="{{url_for('web.admin')}}">← Dashboard</a></div>
+  <div class="head-actions" style="display:flex;gap:.6rem;flex-wrap:wrap">
+    <form method="post" action="{{url_for('web.review_reprocess_all')}}" onsubmit="return confirm('Reprocess every pending review item? Original files will not be deleted.');">
+      <button class="primary-button" type="submit">↻ Reprocess All Pending</button>
+    </form>
+    <a class="outline-button" href="{{url_for('web.admin')}}">← Dashboard</a>
+  </div>
 </section>
 
 <section class="stats-grid">
