@@ -91,16 +91,23 @@ def _extract_fields(text):
                 if _looks_like_institution(candidate):
                     fields.setdefault("institution_name", candidate)
 
-    # Alternative common layout: title, explanatory line, recipient, institution.
+    # Alternative layout: certificate title followed directly by recipient and institution.
+    # Search nearby lines rather than assuming a fixed number of subtitle lines.
     if "recipient_name" not in fields:
         for i, line in enumerate(lines):
-            if "certificate of" in line.lower() and i + 2 < len(lines):
-                candidate = lines[i + 2]
-                if 1 <= len(candidate.split()) <= 6 and not _is_noise(candidate):
+            if "certificate of" not in line.lower():
+                continue
+            for candidate_index in range(i + 1, min(i + 5, len(lines))):
+                candidate = lines[candidate_index]
+                if _looks_like_institution(candidate) or _is_noise(candidate):
+                    continue
+                if 1 <= len(candidate.split()) <= 6 and re.search(r"[A-Za-z]", candidate):
                     fields["recipient_name"] = candidate
-                    if i + 3 < len(lines) and _looks_like_institution(lines[i + 3]):
-                        fields.setdefault("institution_name", lines[i + 3])
+                    if candidate_index + 1 < len(lines) and _looks_like_institution(lines[candidate_index + 1]):
+                        fields.setdefault("institution_name", lines[candidate_index + 1])
                     break
+            if "recipient_name" in fields:
+                break
 
     if "institution_name" not in fields:
         for line in lines:
