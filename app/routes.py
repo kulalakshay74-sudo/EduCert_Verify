@@ -415,10 +415,13 @@ def review_approve(item_id):
         extracted = json.loads(item.extracted_json or "{}")
     except Exception:
         extracted = {}
-    cid = extracted.get("certificate_id") or item.certificate_id
+    # Allow the administrator to supply or correct an ID when OCR could not read it.
+    submitted_cid = request.form.get("certificate_id", "").strip()
+    cid = submitted_cid or extracted.get("certificate_id") or item.certificate_id
     if not cid:
-        flash("Cannot approve: certificate ID is missing.", "error")
+        flash("Enter the certificate ID before approving this item.", "error")
         return redirect(url_for("web.review_dashboard"))
+    extracted["certificate_id"] = cid
     existing = _find_certificate(cid)
     if existing:
         item.status = "DUPLICATE"
