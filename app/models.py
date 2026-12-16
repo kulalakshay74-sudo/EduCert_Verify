@@ -57,3 +57,14 @@ class VerificationLog(db.Model):
     score = db.Column(db.Float, default=0)
     details_json = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+
+class AdminActivityLog(db.Model):
+    """Persistent audit trail for administrator actions."""
+    id = db.Column(db.Integer, primary_key=True)
+    category = db.Column(db.String(30), nullable=False, default="ACTIVITY", index=True)
+    actor = db.Column(db.String(120), nullable=False, default="admin")
+    action = db.Column(db.String(120), nullable=False, index=True)
+    target = db.Column(db.String(300))
+    details = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
