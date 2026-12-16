@@ -129,11 +129,50 @@ def _extract_fields(text):
                     fields["course_name"] = line
                     break
 
+    # A period such as "During June - August 2026" is not an issue date.
+    for line in lines:
+        if re.search(r"\b(?:during|duration|internship\s+period|training\s+period|from)\b", line, re.I):
+            if re.search(r"\b20\d{2}\b", line):
+                fields.setdefault("internship_period", line)
+                break
+
+    # Only explicit issue-date labels qualify as an issue date.
     if "issue_date" not in fields:
         for line in lines:
-            if re.search(r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b.*\b20\d{2}\b", line, re.I):
-                fields["issue_date"] = line
+            match = re.search(r"(?:issue\s*date|date\s*of\s*issue|issued\s*on)\s*[:\-]?\s*(.+)$", line, re.I)
+            if match:
+                fields["issue_date"] = _clean_line(match.group(1))
                 break
+
+    # Do not mistake a printed grading legend (O/E/A/B/C...) for the
+    # student's awarded grade. Accept only a single explicit awarded-grade label.
+    for line in lines:
+        match = re.search(r"\b(?:grade\s*(?:awarded)?|awarded\s*grade|final\s*grade)\s*[:\-]\s*([A-F][+\-]?|O|E)\b", line, re.I)
+        if match and not re.search(r"\b(?:90\s*[-–]\s*100|80\s*[-–]\s*89|70\s*[-–]\s*79|60\s*[-–]\s*69)\b", line):
+            fields["grade"] = match.group(1).upper()
+            break
+
+    # This certificate family places the provider branding/signatories in the
+    # lower section. Keep issuer and supporting organization separate.
+    joined_lower = "\n".join(lines).lower()
+    if "eduskills" in joined_lower:
+        fields.setdefault("issuer", "EduSkills")
+    for line in lines:
+        if re.search(r"siemens\s+industry\s+software", line, re.I):
+            fields.setdefault("supporting_organization", _clean_line(line))
+            break
+
+    # Capture names adjacent to common signatory designations without treating
+    # their employer/office titles as issuer names.
+    signatories = []
+    for i, line in enumerate(lines):
+        low = line.lower()
+        if any(term in low for term in ("head - strategy", "chief coordinating officer", "chief executive officer")) and i > 0:
+            candidate = lines[i - 1]
+            if len(candidate.split()) <= 5 and not _is_noise(candidate):
+                signatories.append(candidate)
+    if signatories:
+        fields["signatories"] = "; ".join(dict.fromkeys(signatories))
 
     # Small OCR normalization for the common AI label where Tesseract reads capital I as l.
     if fields.get("course_name", "").startswith("Al "):
