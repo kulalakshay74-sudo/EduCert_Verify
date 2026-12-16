@@ -55,11 +55,30 @@ def _decode_image(image_path):
     if data:
         return data, points
 
-    # Try a grayscale/upscaled image for scanned PDFs and lower-quality certificates.
+    # Try the full page in grayscale/upscaled form.
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     gray = cv2.resize(gray, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
     data, points, _ = detector.detectAndDecode(gray)
-    return data, points
+    if data:
+        return data, points
+
+    # Certificates often place a small QR near a bottom corner. Detecting it
+    # on the whole page can fail because the QR occupies very few pixels.
+    height, width = image.shape[:2]
+    crops = [
+        image[int(height * 0.55):height, 0:int(width * 0.72)],
+        image[int(height * 0.55):height, int(width * 0.28):width],
+        image[int(height * 0.65):height, 0:width],
+    ]
+    for crop in crops:
+        if crop.size == 0:
+            continue
+        enlarged = cv2.resize(crop, None, fx=2.5, fy=2.5, interpolation=cv2.INTER_CUBIC)
+        for candidate in (enlarged, cv2.cvtColor(enlarged, cv2.COLOR_BGR2GRAY)):
+            data, points, _ = detector.detectAndDecode(candidate)
+            if data:
+                return data, points
+    return None, None
 
 
 def decode_qr(file_path):
