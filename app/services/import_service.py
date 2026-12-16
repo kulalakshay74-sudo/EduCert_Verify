@@ -1,6 +1,5 @@
 import hashlib
 import json
-import re
 
 from .qr_service import decode_qr
 from .ocr_service import extract_ocr
@@ -31,7 +30,9 @@ def _valid_core_value(value, field):
     elif field == "institution_name":
         if len(value) < 4 or len(value) > 180:
             return False
-        if not any(word in low for word in ("college", "university", "institute", "school", "academy")):
+        # Do not require a specific suffix: many institutions use their proper
+        # name without the words college/university/institute in the OCR field.
+        if any(word in low for word in ("this is to certify", "successfully completed", "student name")):
             return False
     elif field == "course_name":
         if len(value) < 3 or len(value) > 180:
@@ -42,10 +43,12 @@ def _valid_core_value(value, field):
 
 
 def extract_certificate(file_path):
-    """Extract fields, but auto-register only complete, consistent structured QR records.
+    """Extract certificate details and route only incomplete or uncertain records to review.
 
-    OCR-only results are suggestions and always go to administrator review. This
-    prevents a plausible-looking but mismatched OCR field from entering the registry.
+    Structured QR values take priority. QR URLs can supply the certificate ID while
+    OCR supplies the remaining fields. OCR-only certificates are also eligible for
+    automatic registration when every required field is present and field confidence
+    is adequate.
     """
     qr = decode_qr(file_path)
     ocr = extract_ocr(file_path)
@@ -53,6 +56,7 @@ def extract_certificate(file_path):
     if not isinstance(parsed, dict):
         parsed = {}
     ocr_fields = ocr.get("fields", {}) or {}
+    field_confidence = ocr.get("field_confidence", {}) or {}
 
     qr_values = {
         "certificate_id": _value(parsed, "certificate_id", "credential_id", "id") or str(qr.get("certificate_id") or "").strip(),
@@ -65,16 +69,19 @@ def extract_certificate(file_path):
         "credential_url": _value(parsed, "credential_url", "verification_url"),
     }
 
-    fields = {
-        "certificate_id": qr_values["certificate_id"] or _value(ocr_fields, "certificate_id"),
-        "recipient_name": qr_values["recipient_name"] or _value(ocr_fields, "recipient_name", "student_name"),
-        "student_id": qr_values["student_id"] or _value(ocr_fields, "student_id"),
-        "institution_name": qr_values["institution_name"] or _value(ocr_fields, "institution_name"),
-        "course_name": qr_values["course_name"] or _value(ocr_fields, "course_name"),
-        "issuer": qr_values["issuer"] or _value(ocr_fields, "issuer"),
-        "issue_date": qr_values["issue_date"] or _value(ocr_fields, "issue_date"),
-        "credential_url": qr_values["credential_url"] or (qr.get("raw_data", "") if qr.get("payload_type") == "url" else ""),
+    ocr_aliases = {
+        "certificate_id": ("certificate_id",),
+        "recipient_name": ("recipient_name", "student_name"),
+        "student_id": ("student_id",),
+        "institution_name": ("institution_name",),
+        "course_name": ("course_name",),
+        "issuer": ("issuer",),
+        "issue_date": ("issue_date",),
     }
+    fields = {}
+    for field, aliases in ocr_aliases.items():
+        fields[field] = qr_values.get(field) or _value(ocr_fields, *aliases)
+    fields["credential_url"] = qr_values["credential_url"] or (qr.get("raw_data", "") if qr.get("payload_type") == "url" else "")
     fields["student_name"] = fields["recipient_name"]
 
     review_reasons = []
@@ -92,30 +99,31 @@ def extract_certificate(file_path):
             review_reasons.append(f"{label} was not detected.")
         elif field != "certificate_id" and not _valid_core_value(value, field):
             review_reasons.append(f"{label} needs checking because the detected value may be incomplete or mismatched.")
+        elif not qr_values.get(field):
+            # A value sourced from OCR must have reasonable evidence. Older/custom
+            # OCR providers may omit per-field confidence, so use overall confidence.
+            score = field_confidence.get(field, ocr.get("confidence", 0))
+            try:
+                score = float(score)
+            except (TypeError, ValueError):
+                score = 0
+            if score < 60:
+                review_reasons.append(f"{label} has low OCR confidence ({score:.1f}%).")
 
-    # Only trust structured JSON QR payloads for unattended registration.
-    # Plain QR URLs generally identify a certificate but do not prove its other fields.
-    if not qr.get("found") or qr.get("payload_type") != "json" or not parsed:
-        review_reasons.append("No structured QR data containing the certificate details; OCR results require administrator confirmation.")
-
-    # A disagreement between QR data and OCR is a hard stop, not an invitation to guess.
+    # Keep a genuine QR/OCR conflict in review; don't silently choose one.
     for field in ("recipient_name", "institution_name", "course_name"):
         qr_value = qr_values.get(field, "")
-        ocr_value = _value(ocr_fields, field, "student_name" if field == "recipient_name" else field)
+        ocr_value = _value(ocr_fields, *ocr_aliases[field])
         if qr_value and ocr_value and norm(qr_value) != norm(ocr_value):
             review_reasons.append(f"QR and OCR disagree about {field.replace('_', ' ')}.")
 
-    # Do not allow values which resemble another field to pass as a core field.
     if fields.get("institution_name") and fields.get("course_name"):
         if norm(fields["institution_name"]) == norm(fields["course_name"]):
             review_reasons.append("College/institution and course were detected as the same value.")
 
     auto_approve = not review_reasons
-    confidence = 100.0 if auto_approve else 0.0
-    if not auto_approve:
-        # This is a routing score, not a claim that OCR is accurate.
-        confidence = round(sum(bool(fields.get(k)) for k in required) * 25.0, 1)
-
+    present_count = sum(bool(fields.get(key)) for key in required)
+    confidence = 100.0 if auto_approve else round(present_count * 25.0, 1)
     return {
         "fields": fields,
         "confidence": confidence,
