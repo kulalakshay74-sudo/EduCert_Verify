@@ -20,6 +20,8 @@ def _ensure_schema(app):
             "source_filename": "VARCHAR(300)", "source_path": "VARCHAR(700)", "extraction_method": "VARCHAR(80)",
             "extraction_confidence": "FLOAT", "ocr_confidence": "FLOAT DEFAULT 0", "extraction_version": "VARCHAR(30)", "raw_ocr": "TEXT",
             "source_file_hash": "VARCHAR(64)", "updated_at": "DATETIME",
+            "internship_period": "VARCHAR(120)", "grade": "VARCHAR(30)",
+            "supporting_organization": "VARCHAR(250)", "signatories": "VARCHAR(500)",
         }
         with db.engine.begin() as conn:
             for name, typ in additions.items():
