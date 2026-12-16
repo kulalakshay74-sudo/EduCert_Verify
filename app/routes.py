@@ -469,7 +469,7 @@ def review_reextract(item_id):
         flash("Original uploaded file is unavailable. Keep the item for manual follow-up.", "error")
         return redirect(url_for("web.review_dashboard"))
     result = extract_certificate(item.source_path)
-    item.extracted_json = json.dumps(result["fields"], ensure_ascii=False)
+    item.extracted_json = json.dumps({"fields": result.get("fields", {}), "review_reasons": result.get("review_reasons", []), "raw_ocr": result.get("ocr", {}).get("text", "")}, ensure_ascii=False)
     item.ocr_confidence = result.get("ocr", {}).get("confidence", 0)
     item.message = f"Re-extracted. OCR confidence {item.ocr_confidence:.1f}%; extraction confidence {result['confidence']}%."
     if result["fields"].get("certificate_id"):
@@ -491,13 +491,13 @@ def review_approve(item_id):
         return redirect(url_for("web.review_dashboard"))
 
     try:
-        extracted = json.loads(item.extracted_json or "{}")
-        if not isinstance(extracted, dict):
-            extracted = {}
+        stored = json.loads(item.extracted_json or "{}")
+        if not isinstance(stored, dict): stored = {}
     except (TypeError, ValueError):
-        extracted = {}
+        stored = {}
+    extracted = stored.get("fields", stored)
+    if not isinstance(extracted, dict): extracted = {}
 
-    # Use the administrator's corrected values, falling back to OCR values.
     cid = request.form.get("certificate_id", "").strip() or str(extracted.get("certificate_id") or item.certificate_id or "").strip()
     recipient = request.form.get("recipient_name", "").strip() or str(extracted.get("recipient_name") or extracted.get("student_name") or "").strip()
     student_id = request.form.get("student_id", "").strip() or str(extracted.get("student_id") or "").strip()
@@ -506,6 +506,10 @@ def review_approve(item_id):
     issuer = request.form.get("issuer", "").strip() or str(extracted.get("issuer") or "").strip()
     issue_date = request.form.get("issue_date", "").strip() or str(extracted.get("issue_date") or "").strip()
     credential_url = request.form.get("credential_url", "").strip() or str(extracted.get("credential_url") or "").strip()
+    missing = [label for label, value in (("student/recipient name", recipient), ("college/institution", institution), ("course/program", course)) if not value or value.lower() in {"unknown", "n/a", "none", "null", "-"}]
+    if missing:
+        flash("Please correct these required fields before accepting: " + ", ".join(missing) + ".", "error")
+        return redirect(url_for("web.review_dashboard"))
 
     if not cid:
         flash("Certificate ID is required before registration.", "error")
@@ -523,11 +527,11 @@ def review_approve(item_id):
     values = dict(extracted)
     values.update({
         "certificate_id": cid,
-        "student_name": recipient or "Unknown",
-        "recipient_name": recipient or None,
+        "student_name": recipient,
+        "recipient_name": recipient,
         "student_id": student_id or None,
         "institution_name": institution or None,
-        "course_name": course or "Unknown",
+        "course_name": course,
         "issuer": issuer or "Unknown",
         "issue_date": issue_date or None,
         "credential_url": credential_url or None,
@@ -544,7 +548,7 @@ def review_approve(item_id):
             "extraction_confidence": 100,
             "ocr_confidence": item.ocr_confidence or 0,
             "extraction_version": "3.1",
-            "raw_ocr": "",
+            "raw_ocr": stored.get("raw_ocr", "") if isinstance(stored, dict) else "",
             "status": "ACTIVE",
         })
         db.session.add(Certificate(**values))
