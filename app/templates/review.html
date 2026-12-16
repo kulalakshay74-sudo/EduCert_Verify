@@ -2,44 +2,94 @@
 {% block title %}Review Queue · EduCert Verify{% endblock %}
 {% block content %}
 <section class="dashboard-head">
-  <div><span class="eyebrow">QUALITY CONTROL</span><h1>Review Queue</h1><p>These certificates could not be safely registered automatically. Review does not mean the certificate is fake; it means the system needs a reliable certificate ID or clearer extracted data.</p></div>
+  <div>
+    <span class="eyebrow">QUALITY CONTROL</span>
+    <h1>Review Queue</h1>
+    <p>Check and correct the extracted information before registering a certificate. Missing details can be entered manually.</p>
+  </div>
   <div class="head-actions"><a class="outline-button" href="{{url_for('web.admin')}}">← Dashboard</a></div>
 </section>
+
 <section class="stats-grid">
   <div class="stat-card"><span>Pending review</span><strong>{{stats.pending}}</strong><small>Needs administrator action</small></div>
   <div class="stat-card"><span>Imported</span><strong>{{stats.imported}}</strong><small>Successfully registered</small></div>
   <div class="stat-card"><span>Duplicates</span><strong>{{stats.duplicates}}</strong><small>Already registered</small></div>
   <div class="stat-card"><span>Failed</span><strong>{{stats.failed}}</strong><small>Processing failures</small></div>
 </section>
-<section class="table-card">
-<div class="table-toolbar"><div><span class="eyebrow">PENDING ITEMS</span><h2>Certificates requiring review</h2></div></div>
-<div class="table-scroll"><table><thead><tr><th>File</th><th>Certificate ID</th><th>Extracted details</th><th>Reason</th><th>Actions</th></tr></thead><tbody>
+
 {% for item in items %}
-{% set d = {} %}
-{% if item.extracted_json %}{% set d = item.extracted_json|fromjson %}{% endif %}
-<tr>
-<td><strong>{{item.filename}}</strong><small>Batch #{{item.batch_id}}</small></td>
-<td>{{item.certificate_id or 'Not detected'}}<small>OCR: {{"%.1f"|format(item.ocr_confidence or 0)}}%</small></td>
-<td>
-<strong>{{d.get('recipient_name','—')}}</strong>
-<small>{{d.get('institution_name','—')}}</small>
-<small>{{d.get('course_name','—')}}</small>
-</td>
-<td><span class="status needs_review">NEEDS REVIEW</span><small>{{item.message or 'Incomplete automatic extraction'}}</small></td>
-<td>
-<div style="display:flex;flex-direction:column;gap:.45rem;min-width:190px">
-  <form method="post" action="{{url_for('web.review_approve', item_id=item.id)}}" style="display:flex;flex-direction:column;gap:.4rem">
-    <label style="font-size:.78rem">Certificate ID
-      <input name="certificate_id" value="{{item.certificate_id or d.get('certificate_id','')}}" placeholder="Enter / confirm certificate ID" required>
-    </label>
-    <button class="tiny success" type="submit">✓ Accept & Register</button>
-  </form>
-  <form method="post" action="{{url_for('web.review_reextract', item_id=item.id)}}"><button class="tiny" type="submit">Re-extract</button></form>
-  <form method="post" action="{{url_for('web.review_dismiss', item_id=item.id)}}"><button class="tiny danger" type="submit">Dismiss</button></form>
-</div>
-</td>
-</tr>
-{% else %}<tr><td colspan="5" class="empty">Review queue is clear. New ambiguous certificates will appear here.</td></tr>{% endfor %}
-</tbody></table></div>
-</section>
+  {% set d = {} %}
+  {% if item.extracted_json %}{% set d = item.extracted_json|fromjson %}{% endif %}
+  {% set detected_name = d.get('recipient_name') or d.get('student_name') or '' %}
+  {% set detected_id = d.get('certificate_id') or item.certificate_id or '' %}
+  <section class="table-card" style="margin-bottom:1.25rem;padding:1.25rem">
+    <div class="table-toolbar" style="align-items:flex-start;gap:1rem;flex-wrap:wrap">
+      <div>
+        <span class="eyebrow">CERTIFICATE #{{item.id}} · BATCH #{{item.batch_id}}</span>
+        <h2 style="margin:.25rem 0">{{item.filename}}</h2>
+        <p style="margin:.25rem 0;color:var(--muted,#64748b)">{{item.message or 'Some certificate details need manual review.'}}</p>
+      </div>
+      <div>
+        <span class="status needs_review">NEEDS REVIEW</span>
+        <small style="display:block;margin-top:.35rem">OCR confidence: {{ "%.1f"|format(item.ocr_confidence or 0) }}%</small>
+      </div>
+    </div>
+
+    <form method="post" action="{{url_for('web.review_approve', item_id=item.id)}}">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin:1rem 0">
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Certificate ID <span style="color:#dc2626">*</span></strong>
+          <input name="certificate_id" value="{{detected_id}}" placeholder="Enter certificate ID" required>
+          {% if not detected_id %}<small style="color:#dc2626">Not detected — enter this field.</small>{% endif %}
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Student / Recipient Name</strong>
+          <input name="recipient_name" value="{{detected_name}}" placeholder="Enter student name">
+          {% if not detected_name %}<small style="color:#dc2626">Not detected — enter if available.</small>{% endif %}
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Student ID</strong>
+          <input name="student_id" value="{{d.get('student_id','')}}" placeholder="Enter student ID">
+          {% if not d.get('student_id') %}<small style="color:#b45309">Not detected — enter if available.</small>{% endif %}
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>College / Institution Name</strong>
+          <input name="institution_name" value="{{d.get('institution_name','')}}" placeholder="Enter college / institution">
+          {% if not d.get('institution_name') %}<small style="color:#dc2626">Not detected — enter if available.</small>{% endif %}
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Course / Program</strong>
+          <input name="course_name" value="{{d.get('course_name','')}}" placeholder="Enter course or program">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Issuer</strong>
+          <input name="issuer" value="{{d.get('issuer','')}}" placeholder="Enter issuer">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Issue Date</strong>
+          <input name="issue_date" value="{{d.get('issue_date','')}}" placeholder="Enter issue date">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Credential URL</strong>
+          <input name="credential_url" value="{{d.get('credential_url','')}}" placeholder="Optional verification URL">
+        </label>
+      </div>
+
+      <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center">
+        <button class="tiny success" type="submit">✓ Save Changes & Accept</button>
+      </div>
+    </form>
+
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.65rem">
+      <form method="post" action="{{url_for('web.review_reextract', item_id=item.id)}}">
+        <button class="tiny" type="submit">Re-extract</button>
+      </form>
+      <form method="post" action="{{url_for('web.review_dismiss', item_id=item.id)}}">
+        <button class="tiny danger" type="submit">Reject / Dismiss</button>
+      </form>
+    </div>
+  </section>
+{% else %}
+  <section class="table-card"><p class="empty">Review queue is clear. New ambiguous certificates will appear here.</p></section>
+{% endfor %}
 {% endblock %}
