@@ -23,7 +23,7 @@ FIELD_PATTERNS = {
     # Course names must follow an explicit field label on the same line.
     # "Internship" is document content/title wording, not a reliable field label.
     "course_name": [
-        r"(?im)^\\s*(?:course(?:\\s*name)?|program(?:me)?(?:\\s*name)?|certification)\\s*[:\\-]\\s*([^\\r\\n]{4,})$"
+        r"(?im)^\s*(?:course(?:\s*name)?|program(?:me)?(?:\s*name)?|certification)\s*[:\-]\s*([^\r\n]{4,})$"
     ],
     "issue_date": [
         r"(?:issue\s*date|date\s*of\s*issue|issued)\s*[:\-]?\s*([0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4}|[A-Za-z]+\s+[0-9]{1,2},?\s+[0-9]{4})"
