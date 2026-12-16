@@ -79,12 +79,19 @@ def extract_certificate(file_path):
 
     review_reasons = []
     required = ("certificate_id", "recipient_name", "institution_name", "course_name")
+    field_labels = {
+        "certificate_id": "Certificate ID",
+        "recipient_name": "Student/recipient name",
+        "institution_name": "College/institution",
+        "course_name": "Course/program",
+    }
     for field in required:
         value = fields.get(field, "")
+        label = field_labels[field]
         if not value:
-            review_reasons.append(f"{field.replace('_', ' ').title()} was not detected.")
+            review_reasons.append(f"{label} was not detected.")
         elif field != "certificate_id" and not _valid_core_value(value, field):
-            review_reasons.append(f"{field.replace('_', ' ').title()} needs checking because the detected value may be incomplete or mismatched.")
+            review_reasons.append(f"{label} needs checking because the detected value may be incomplete or mismatched.")
 
     # Only trust structured JSON QR payloads for unattended registration.
     # Plain QR URLs generally identify a certificate but do not prove its other fields.
