@@ -12,6 +12,10 @@
     <label>Course / programme<input name="course_name" value="{{cert.course_name or ''}}"></label>
     <label>Issuer<input name="issuer" value="{{cert.issuer or ''}}"></label>
     <label>Issue date<input name="issue_date" value="{{cert.issue_date or ''}}"></label>
+    <label>Internship / course duration<input name="internship_period" value="{{cert.internship_period or ''}}"></label>
+    <label>Awarded grade<input name="grade" value="{{cert.grade or ''}}"></label>
+    <label>Supporting organization<input name="supporting_organization" value="{{cert.supporting_organization or ''}}"></label>
+    <label>Signatories<input name="signatories" value="{{cert.signatories or ''}}"></label>
     <label>Credential URL<input name="credential_url" value="{{cert.credential_url or ''}}"></label>
     <label>Status<select name="status"><option value="ACTIVE" {% if cert.status=='ACTIVE' %}selected{% endif %}>Active</option><option value="REVOKED" {% if cert.status=='REVOKED' %}selected{% endif %}>Revoked</option></select></label>
     <div style="grid-column:1/-1;display:flex;gap:.75rem;flex-wrap:wrap"><button class="primary" type="submit">Save changes</button><a class="outline-button" href="{{url_for('web.admin')}}">Cancel</a></div>
