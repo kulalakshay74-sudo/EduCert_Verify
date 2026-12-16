@@ -18,8 +18,10 @@
 </section>
 
 {% for item in items %}
-  {% set d = {} %}
-  {% if item.extracted_json %}{% set d = item.extracted_json|fromjson %}{% endif %}
+  {% set stored = {} %}
+  {% if item.extracted_json %}{% set stored = item.extracted_json|fromjson %}{% endif %}
+  {% set d = stored.get('fields', stored) %}
+  {% set review_reasons = stored.get('review_reasons', []) %}
   {% set detected_name = d.get('recipient_name') or d.get('student_name') or '' %}
   {% set detected_id = d.get('certificate_id') or item.certificate_id or '' %}
   <section class="table-card" style="margin-bottom:1.25rem;padding:1.25rem">
@@ -44,7 +46,7 @@
         </label>
         <label style="display:flex;flex-direction:column;gap:.35rem">
           <strong>Student / Recipient Name</strong>
-          <input name="recipient_name" value="{{detected_name}}" placeholder="Enter student name">
+          <input name="recipient_name" value="{{detected_name}}" placeholder="Enter student name" required>
           {% if not detected_name %}<small style="color:#dc2626">Not detected — enter if available.</small>{% endif %}
         </label>
         <label style="display:flex;flex-direction:column;gap:.35rem">
@@ -54,12 +56,12 @@
         </label>
         <label style="display:flex;flex-direction:column;gap:.35rem">
           <strong>College / Institution Name</strong>
-          <input name="institution_name" value="{{d.get('institution_name','')}}" placeholder="Enter college / institution">
+          <input name="institution_name" value="{{d.get('institution_name','')}}" placeholder="Enter college / institution" required>
           {% if not d.get('institution_name') %}<small style="color:#dc2626">Not detected — enter if available.</small>{% endif %}
         </label>
         <label style="display:flex;flex-direction:column;gap:.35rem">
           <strong>Course / Program</strong>
-          <input name="course_name" value="{{d.get('course_name','')}}" placeholder="Enter course or program">
+          <input name="course_name" value="{{d.get('course_name','')}}" placeholder="Enter course or program" required>
         </label>
         <label style="display:flex;flex-direction:column;gap:.35rem">
           <strong>Issuer</strong>
