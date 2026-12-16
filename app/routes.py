@@ -360,7 +360,7 @@ def edit_certificate(cert_id):
 @admin_required
 def update_certificate(cert_id):
     cert = Certificate.query.get_or_404(cert_id)
-    fields = ("certificate_id", "student_name", "recipient_name", "student_id", "institution_name", "course_name", "issuer", "issue_date", "credential_url", "status")
+    fields = ("certificate_id", "student_name", "recipient_name", "student_id", "institution_name", "course_name", "issuer", "issue_date", "internship_period", "grade", "supporting_organization", "signatories", "credential_url", "status")
     before = {field: getattr(cert, field) for field in fields}
     cid = request.form.get("certificate_id", "").strip()
     if not cid:
@@ -374,13 +374,13 @@ def update_certificate(cert_id):
     cert.certificate_id = cid
     cert.recipient_name = recipient or None
     cert.student_name = recipient or "Unknown"
-    for field in ("student_id", "institution_name", "issue_date", "credential_url"):
+    for field in ("student_id", "institution_name", "issue_date", "internship_period", "grade", "supporting_organization", "signatories", "credential_url"):
         setattr(cert, field, request.form.get(field, "").strip() or None)
     for field in ("course_name", "issuer"):
         setattr(cert, field, request.form.get(field, "").strip() or "Unknown")
     requested_status = request.form.get("status", cert.status).strip()
     if requested_status in {"ACTIVE", "REVOKED"}: cert.status = requested_status
-    cert.certificate_hash = certificate_hash({field: getattr(cert, field) for field in ("certificate_id", "student_name", "recipient_name", "student_id", "institution_name", "course_name", "issuer", "issue_date", "credential_url")})
+    cert.certificate_hash = certificate_hash({field: getattr(cert, field) for field in ("certificate_id", "student_name", "recipient_name", "student_id", "institution_name", "course_name", "issuer", "issue_date", "internship_period", "grade", "supporting_organization", "signatories", "credential_url")})
     after = {field: getattr(cert, field) for field in fields}
     changes = {field: {"from": before[field], "to": after[field]} for field in fields if before[field] != after[field]}
     _record_admin_action("CERTIFICATE_EDITED", cert.certificate_id, changes, "CONTROL")
@@ -585,6 +585,10 @@ def review_approve(item_id):
     course = request.form.get("course_name", "").strip() or str(extracted.get("course_name") or "").strip()
     issuer = request.form.get("issuer", "").strip() or str(extracted.get("issuer") or "").strip()
     issue_date = request.form.get("issue_date", "").strip() or str(extracted.get("issue_date") or "").strip()
+    internship_period = request.form.get("internship_period", "").strip() or str(extracted.get("internship_period") or "").strip()
+    grade = request.form.get("grade", "").strip() or str(extracted.get("grade") or "").strip()
+    supporting_organization = request.form.get("supporting_organization", "").strip() or str(extracted.get("supporting_organization") or "").strip()
+    signatories = request.form.get("signatories", "").strip() or str(extracted.get("signatories") or "").strip()
     credential_url = request.form.get("credential_url", "").strip() or str(extracted.get("credential_url") or "").strip()
     missing = [label for label, value in (("student/recipient name", recipient), ("college/institution", institution), ("course/program", course)) if not value or value.lower() in {"unknown", "n/a", "none", "null", "-"}]
     if missing:
@@ -614,6 +618,10 @@ def review_approve(item_id):
         "course_name": course,
         "issuer": issuer or "Unknown",
         "issue_date": issue_date or None,
+        "internship_period": internship_period or None,
+        "grade": grade or None,
+        "supporting_organization": supporting_organization or None,
+        "signatories": signatories or None,
         "credential_url": credential_url or None,
     })
 
@@ -703,6 +711,8 @@ def certificate_lookup(certificate_id):
     return jsonify({"found": True, "certificate": {
         "certificate_id": c.certificate_id, "student_name": c.student_name, "recipient_name": c.recipient_name or c.student_name, "institution_name": c.institution_name, "student_id": c.student_id,
         "course_name": c.course_name, "issuer": c.issuer, "issue_date": c.issue_date,
+        "internship_period": c.internship_period, "grade": c.grade,
+        "supporting_organization": c.supporting_organization, "signatories": c.signatories,
         "credential_url": c.credential_url, "status": c.status, "certificate_hash": c.certificate_hash,
         "extraction_confidence": c.extraction_confidence, "ocr_confidence": c.ocr_confidence,
     }})
