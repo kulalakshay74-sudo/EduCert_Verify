@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Admin Control Log · EduCert Verify{% endblock %}
+{% block content %}
+<section class="table-card" style="margin:2rem 0;padding:1.5rem">
+  <span class="eyebrow">AUDIT & ACCOUNTABILITY</span><h1>Administrator control log</h1>
+  <p>Up to 500 latest administrator actions. Entries are stored separately and are not removed by Clear All Data.</p>
+  <div class="table-scroll"><table><thead><tr><th>Time</th><th>Administrator</th><th>Category</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody>
+  {% for entry in entries %}<tr><td>{{entry.created_at.strftime('%d %b %Y %H:%M:%S') if entry.created_at else ''}}</td><td>{{entry.actor}}</td><td>{{entry.category}}</td><td>{{entry.action}}</td><td>{{entry.target or '—'}}</td><td><small>{{entry.details or '—'}}</small></td></tr>{% else %}<tr><td colspan="6" class="empty">No administrator activity recorded.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <a class="outline-button" href="{{url_for('web.admin')}}">Back to dashboard</a>
+</section>
+{% endblock %}
