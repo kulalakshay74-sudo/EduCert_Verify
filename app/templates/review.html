@@ -73,8 +73,24 @@
           <input name="issuer" value="{{d.get('issuer','')}}" placeholder="Enter issuer">
         </label>
         <label style="display:flex;flex-direction:column;gap:.35rem">
-          <strong>Issue Date</strong>
+          <strong>Issue Date (not internship period)</strong>
           <input name="issue_date" value="{{d.get('issue_date','')}}" placeholder="Enter issue date">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Internship / Course Duration</strong>
+          <input name="internship_period" value="{{d.get('internship_period','')}}" placeholder="e.g. June – August 2026">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Awarded Grade (if explicitly printed)</strong>
+          <input name="grade" value="{{d.get('grade','')}}" placeholder="e.g. O / A / 85%">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Supporting Organization</strong>
+          <input name="supporting_organization" value="{{d.get('supporting_organization','')}}" placeholder="Optional supporting organization">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:.35rem">
+          <strong>Signatories</strong>
+          <input name="signatories" value="{{d.get('signatories','')}}" placeholder="Optional signatory names">
         </label>
         <label style="display:flex;flex-direction:column;gap:.35rem">
           <strong>Credential URL</strong>
